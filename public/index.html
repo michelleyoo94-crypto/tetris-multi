@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<title>테트리스 대전</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  background: #0d0d1a;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  font-family: 'Courier New', monospace;
+  color: #fff;
+  user-select: none;
+}
+h1 {
+  color: #e94560;
+  letter-spacing: 6px;
+  font-size: 22px;
+  margin-bottom: 16px;
+  text-shadow: 0 0 12px #e94560;
+}
+#arena {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+}
+.player-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+.player-label {
+  font-size: 12px;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  padding: 4px 12px;
+  border-radius: 3px;
+}
+#label-me  { background: #e94560; }
+#label-opp { background: #0f3460; border: 1px solid #e94560; }
+canvas { display: block; }
+#board-me  { border: 2px solid #e94560; box-shadow: 0 0 16px rgba(233,69,96,0.6); }
+#board-opp { border: 2px solid #0f3460;  box-shadow: 0 0 16px rgba(15,52,96,0.8); }
+.score-box {
+  background: #16213e;
+  border: 1px solid #1a1a3e;
+  padding: 10px 16px;
+  border-radius: 4px;
+  text-align: center;
+  width: 100%;
+}
+.score-box .lbl { font-size: 10px; color: #888; letter-spacing: 2px; }
+.score-box .val { font-size: 20px; font-weight: bold; }
+#center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 110px;
+  padding-top: 36px;
+}
+#vs-text {
+  font-size: 28px;
+  font-weight: bold;
+  color: #e94560;
+  text-shadow: 0 0 10px #e94560;
+}
+#status-box {
+  background: #16213e;
+  border: 1px solid #e94560;
+  padding: 10px;
+  border-radius: 4px;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.8;
+  width: 100%;
+}
+#status-box .st { color: #e94560; font-weight: bold; font-size: 13px; display: block; }
+#next-wrap { text-align: center; }
+#next-wrap .lbl { font-size: 10px; color: #888; letter-spacing: 2px; margin-bottom: 4px; }
+#next-canvas { border: 1px solid #1a1a3e; background: #16213e; }
+#controls {
+  font-size: 11px;
+  color: #555;
+  line-height: 1.9;
+  text-align: center;
+}
+#controls span { color: #e94560; }
+#overlay {
+  position: fixed; inset: 0;
+  background: rgba(0,0,0,0.85);
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  gap: 16px;
+  z-index: 10;
+}
+#overlay h2 { font-size: 36px; letter-spacing: 4px; }
+#overlay p  { color: #aaa; font-size: 14px; }
+#overlay button {
+  margin-top: 8px;
+  padding: 12px 32px;
+  background: #e94560;
+  color: #fff;
+  border: none;
+  font-family: 'Courier New', monospace;
+  font-size: 15px;
+  font-weight: bold;
+  letter-spacing: 2px;
+  cursor: pointer;
+  border-radius: 4px;
+}
+#overlay button:hover { background: #c73652; }
+.garbage-flash { animation: flash 0.3s; }
+@keyframes flash { 0%,100%{opacity:1} 50%{opacity:0.3} }
+</style>
+</head>
+<body>
+<h1>TETRIS BATTLE</h1>
+<div id="arena">
+  <!-- 나 -->
+  <div class="player-wrap">
+    <div class="player-label" id="label-me">YOU</div>
+    <canvas id="board-me" width="250" height="500"></canvas>
+    <div class="score-box">
+      <div class="lbl">SCORE</div>
+      <div class="val" id="my-score">0</div>
+    </div>
+    <div class="score-box">
+      <div class="lbl">LV &nbsp;/&nbsp; LINES</div>
+      <div class="val" id="my-lv">1 / 0</div>
+    </div>
+  </div>
+
+  <!-- 센터 -->
+  <div id="center">
+    <div id="vs-text">VS</div>
+    <div id="status-box">
+      <span class="st" id="st-text">접속 중...</span>
+    </div>
+    <div id="next-wrap">
+      <div class="lbl">NEXT</div>
+      <canvas id="next-canvas" width="90" height="70"></canvas>
+    </div>
+    <div id="controls">
+      <span>←→</span> 이동<br>
+      <span>↑</span> 회전<br>
+      <span>↓</span> 내리기<br>
+      <span>Space</span> 드롭<br>
+      <span>P</span> 정지
+    </div>
+  </div>
+
+  <!-- 상대 -->
+  <div class="player-wrap">
+    <div class="player-label" id="label-opp">PLAYER 2</div>
+    <canvas id="board-opp" width="250" height="500"></canvas>
+    <div class="score-box">
+      <div class="lbl">SCORE</div>
+      <div class="val" id="opp-score">0</div>
+    </div>
+    <div class="score-box">
+      <div class="lbl">LV &nbsp;/&nbsp; LINES</div>
+      <div class="val" id="opp-lv">1 / 0</div>
+    </div>
+  </div>
+</div>
+
+<!-- 오버레이 -->
+<div id="overlay">
+  <h2 id="ov-title" style="color:#e94560">대전 준비 중</h2>
+  <p id="ov-msg">상대방을 기다리는 중...</p>
+  <p id="ov-link" style="color:#aaa;font-size:12px"></p>
+</div>
+
+<script>
+const COLS=10, ROWS=20, BS=25;
+const COLORS=[null,'#00f0f0','#f0f000','#a000f0','#00f000','#f00000','#0000f0','#f0a000','#666666'];
+const PIECES=[null,
+  [[0,0,0,0],[1,1,1,1],[0,0,0,0],[0,0,0,0]],
+  [[2,2],[2,2]],
+  [[0,3,0],[3,3,3],[0,0,0]],
+  [[0,4,4],[4,4,0],[0,0,0]],
+  [[5,5,0],[0,5,5],[0,0,0]],
+  [[6,0,0],[6,6,6],[0,0,0]],
+  [[0,0,7],[7,7,7],[0,0,0]],
+];
+
+const meCtx   = document.getElementById('board-me').getContext('2d');
+const oppCtx  = document.getElementById('board-opp').getContext('2d');
+const nextCtx = document.getElementById('next-canvas').getContext('2d');
+
+// --- 게임 상태 ---
+let myBoard, myPiece, myNext, myScore, myLevel, myLines, myDead;
+let oppBoard, oppPieceData;
+let paused = false, gameActive = false, pendingGarbage = 0;
+let dropInterval = 1000, lastDrop = 0, animId;
+let playerIndex = 0;
+
+// --- WebSocket ---
+const wsProto = location.protocol === 'https:' ? 'wss' : 'ws';
+const ws = new WebSocket(`${wsProto}://${location.host}`);
+
+ws.onopen = () => setStatus('상대방 대기 중...');
+
+ws.onmessage = e => {
+  const msg = JSON.parse(e.data);
+  switch(msg.type) {
+    case 'waiting':
+      showOverlay('대전 준비 중', '상대방을 기다리는 중...\n이 URL을 친구에게 공유하세요!', false);
+      document.getElementById('ov-link').textContent = location.href;
+      break;
+    case 'start':
+      playerIndex = msg.playerIndex;
+      hideOverlay();
+      initGame();
+      break;
+    case 'opp_board':
+      oppBoard = msg.board;
+      oppPieceData = msg.piece;
+      break;
+    case 'garbage':
+      pendingGarbage += msg.lines;
+      document.getElementById('board-me').classList.add('garbage-flash');
+      setTimeout(() => document.getElementById('board-me').classList.remove('garbage-flash'), 300);
+      break;
+    case 'win':
+      endGame('WIN!', '#00f000');
+      break;
+    case 'opp_left':
+      endGame('상대방 나감', '#888');
+      break;
+    case 'rematch_req':
+      if (confirm('상대방이 재대전을 요청합니다. 수락하시겠습니까?')) {
+        ws.send(JSON.stringify({ type: 'rematch_ok' }));
+      }
+      break;
+    case 'rematch_ok':
+      hideOverlay();
+      initGame();
+      break;
+  }
+};
+
+ws.onclose = () => {
+  if (gameActive) showOverlay('연결 끊김', '서버와의 연결이 끊겼습니다.', false);
+};
+
+// --- 게임 초기화 ---
+function initGame() {
+  cancelAnimationFrame(animId);
+  myBoard = Array.from({length:ROWS}, ()=>Array(COLS).fill(0));
+  myScore = myLevel = 0; myLines = 0; myLevel = 1;
+  dropInterval = 1000; pendingGarbage = 0;
+  myDead = false; paused = false; gameActive = true;
+  oppBoard = Array.from({length:ROWS}, ()=>Array(COLS).fill(0));
+  oppPieceData = null;
+  updateScoreUI();
+  myNext = randPiece();
+  spawnPiece();
+  lastDrop = performance.now();
+  animId = requestAnimationFrame(loop);
+  setStatus('게임 중!');
+}
+
+// --- 테트로미노 ---
+function randPiece() {
+  const id = Math.floor(Math.random()*7)+1;
+  return { matrix: PIECES[id].map(r=>[...r]), x: Math.floor(COLS/2)-Math.floor(PIECES[id][0].length/2), y:0, id };
+}
+
+function spawnPiece() {
+  myPiece = myNext;
+  myPiece.x = Math.floor(COLS/2) - Math.floor(myPiece.matrix[0].length/2);
+  myPiece.y = 0;
+  myNext = randPiece();
+  if (collides(myBoard, myPiece)) {
+    myDead = true;
+    gameActive = false;
+    ws.send(JSON.stringify({ type: 'gameover' }));
+    endGame('GAME OVER', '#e94560');
+  }
+  sendState();
+}
+
+function rotate(m) {
+  const n=m.length;
+  return m[0].map((_,c)=>m.map((_,r)=>m[n-1-r][c]));
+}
+
+function collides(board, p, dx=0, dy=0, mat=null) {
+  const m = mat||p.matrix;
+  for(let r=0;r<m.length;r++) for(let c=0;c<m[r].length;c++) {
+    if(!m[r][c]) continue;
+    const nx=p.x+c+dx, ny=p.y+r+dy;
+    if(nx<0||nx>=COLS||ny>=ROWS) return true;
+    if(ny>=0 && board[ny][nx]) return true;
+  }
+  return false;
+}
+
+function merge() {
+  myPiece.matrix.forEach((row,r)=>row.forEach((v,c)=>{ if(v) myBoard[myPiece.y+r][myPiece.x+c]=v; }));
+}
+
+const GARBAGE_SCORES = [0,0,1,2,4];
+
+function clearLines() {
+  let cleared=0;
+  for(let r=ROWS-1;r>=0;r--) {
+    if(myBoard[r].every(c=>c!==0)) {
+      myBoard.splice(r,1);
+      myBoard.unshift(Array(COLS).fill(0));
+      cleared++; r++;
+    }
+  }
+  if(cleared) {
+    const garbage = GARBAGE_SCORES[cleared]||0;
+    if(garbage>0) ws.send(JSON.stringify({ type:'garbage', lines:garbage }));
+    myScore += [0,100,300,500,800][cleared]*myLevel;
+    myLines += cleared;
+    myLevel = Math.floor(myLines/10)+1;
+    dropInterval = Math.max(100, 1000-(myLevel-1)*80);
+    updateScoreUI();
+  }
+}
+
+function applyGarbage(n) {
+  myBoard.splice(0, n);
+  for(let i=0;i<n;i++) {
+    const hole = Math.floor(Math.random()*COLS);
+    const row = Array(COLS).fill(8);
+    row[hole]=0;
+    myBoard.push(row);
+  }
+}
+
+function drop() {
+  if(!collides(myBoard,myPiece,0,1)) {
+    myPiece.y++;
+    sendState();
+  } else {
+    merge();
+    if(pendingGarbage>0) { applyGarbage(pendingGarbage); pendingGarbage=0; }
+    clearLines();
+    spawnPiece();
+  }
+}
+
+function hardDrop() {
+  while(!collides(myBoard,myPiece,0,1)) myPiece.y++;
+  merge();
+  if(pendingGarbage>0) { applyGarbage(pendingGarbage); pendingGarbage=0; }
+  clearLines();
+  spawnPiece();
+}
+
+function move(dir) {
+  if(!collides(myBoard,myPiece,dir,0)) { myPiece.x+=dir; sendState(); }
+}
+
+function rotatePiece() {
+  const rot=rotate(myPiece.matrix);
+  for(const off of [0,1,-1,2,-2]) {
+    if(!collides(myBoard,myPiece,off,0,rot)) { myPiece.matrix=rot; myPiece.x+=off; sendState(); return; }
+  }
+}
+
+// --- 렌더링 ---
+function drawBlock(ctx,x,y,colorId,bs=BS) {
+  if(!colorId) return;
+  ctx.fillStyle=COLORS[colorId];
+  ctx.fillRect(x*bs+1,y*bs+1,bs-2,bs-2);
+  ctx.fillStyle='rgba(255,255,255,0.2)';
+  ctx.fillRect(x*bs+1,y*bs+1,bs-2,3);
+  ctx.fillRect(x*bs+1,y*bs+1,3,bs-2);
+}
+
+function drawBoard(ctx, board, piece, isMe) {
+  ctx.fillStyle='#0a0a1a';
+  ctx.fillRect(0,0,COLS*BS,ROWS*BS);
+  ctx.strokeStyle='rgba(255,255,255,0.03)';
+  for(let r=0;r<ROWS;r++) for(let c=0;c<COLS;c++) ctx.strokeRect(c*BS,r*BS,BS,BS);
+  board.forEach((row,r)=>row.forEach((v,c)=>drawBlock(ctx,c,r,v)));
+
+  if(piece) {
+    if(isMe) {
+      // ghost
+      let dy=0;
+      while(!collides(board,piece,0,dy+1)) dy++;
+      if(dy>0) piece.matrix.forEach((row,r)=>row.forEach((v,c)=>{
+        if(!v) return;
+        ctx.strokeStyle=COLORS[v]; ctx.lineWidth=1;
+        ctx.strokeRect((piece.x+c)*BS+1,(piece.y+r+dy)*BS+1,BS-2,BS-2);
+      }));
+    }
+    piece.matrix.forEach((row,r)=>row.forEach((v,c)=>{ if(v) drawBlock(ctx,piece.x+c,piece.y+r,v); }));
+  }
+}
+
+function drawNext() {
+  nextCtx.fillStyle='#16213e';
+  nextCtx.fillRect(0,0,90,70);
+  if(!myNext) return;
+  const bs=16, m=myNext.matrix;
+  const ox=Math.floor((90/bs-m[0].length)/2);
+  const oy=Math.floor((70/bs-m.length)/2);
+  m.forEach((row,r)=>row.forEach((v,c)=>{ if(!v) return;
+    nextCtx.fillStyle=COLORS[v];
+    nextCtx.fillRect((ox+c)*bs+1,(oy+r)*bs+1,bs-2,bs-2);
+  }));
+}
+
+function render() {
+  drawBoard(meCtx,  myBoard,       myPiece,     true);
+  drawBoard(oppCtx, oppBoard||Array.from({length:ROWS},()=>Array(COLS).fill(0)), oppPieceData, false);
+  drawNext();
+
+  if(paused) {
+    meCtx.fillStyle='rgba(0,0,0,0.6)'; meCtx.fillRect(0,0,COLS*BS,ROWS*BS);
+    meCtx.fillStyle='#e94560'; meCtx.font='bold 28px Courier New'; meCtx.textAlign='center';
+    meCtx.fillText('PAUSED',COLS*BS/2,ROWS*BS/2);
+  }
+}
+
+// --- 게임루프 ---
+function loop(ts) {
+  if(!gameActive) return;
+  if(!paused && ts-lastDrop>dropInterval) { drop(); lastDrop=ts; }
+  render();
+  animId=requestAnimationFrame(loop);
+}
+
+// --- UI ---
+function updateScoreUI() {
+  document.getElementById('my-score').textContent=myScore;
+  document.getElementById('my-lv').textContent=`${myLevel} / ${myLines}`;
+}
+
+function setStatus(txt) { document.getElementById('st-text').textContent=txt; }
+
+function showOverlay(title, msg, showBtn=true, btnTxt='재대전') {
+  const ov=document.getElementById('overlay');
+  document.getElementById('ov-title').textContent=title;
+  document.getElementById('ov-title').style.color=title==='WIN!' ? '#00f000' : '#e94560';
+  document.getElementById('ov-msg').textContent=msg;
+  ov.style.display='flex';
+  let btn=ov.querySelector('button');
+  if(showBtn) {
+    if(!btn) { btn=document.createElement('button'); btn.onclick=reqRematch; ov.appendChild(btn); }
+    btn.textContent=btnTxt;
+  } else if(btn) btn.remove();
+}
+
+function hideOverlay() { document.getElementById('overlay').style.display='none'; document.getElementById('ov-link').textContent=''; }
+
+function endGame(title, color) {
+  cancelAnimationFrame(animId);
+  gameActive=false;
+  showOverlay(title, title==='WIN!'?'🎉 상대방을 이겼습니다!':'😢 게임 오버', true, '재대전 신청');
+  document.getElementById('ov-title').style.color=color;
+}
+
+function reqRematch() {
+  ws.send(JSON.stringify({ type:'rematch_req' }));
+  document.getElementById('ov-msg').textContent='재대전 요청 보냄... 상대방 수락 대기 중';
+  const btn=document.querySelector('#overlay button'); if(btn) btn.disabled=true;
+}
+
+// --- 입력 ---
+document.addEventListener('keydown', e => {
+  if(!gameActive||myDead) return;
+  switch(e.key) {
+    case 'ArrowLeft':  e.preventDefault(); if(!paused) move(-1); break;
+    case 'ArrowRight': e.preventDefault(); if(!paused) move(1);  break;
+    case 'ArrowDown':  e.preventDefault(); if(!paused) drop();   break;
+    case 'ArrowUp':    e.preventDefault(); if(!paused) rotatePiece(); break;
+    case ' ':          e.preventDefault(); if(!paused) hardDrop(); break;
+    case 'p': case 'P':
+      paused=!paused;
+      if(!paused) { lastDrop=performance.now(); animId=requestAnimationFrame(loop); }
+      else render();
+      break;
+  }
+});
+
+// --- 상태 전송 ---
+function sendState() {
+  if(ws.readyState!==WebSocket.OPEN||!gameActive) return;
+  ws.send(JSON.stringify({ type:'board', board:myBoard, piece:myPiece?{matrix:myPiece.matrix,x:myPiece.x,y:myPiece.y,id:myPiece.id}:null }));
+}
+
+// 초기 빈 화면
+drawBoard(meCtx,  Array.from({length:ROWS},()=>Array(COLS).fill(0)), null, true);
+drawBoard(oppCtx, Array.from({length:ROWS},()=>Array(COLS).fill(0)), null, false);
+</script>
+</body>
+</html>
